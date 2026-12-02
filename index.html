@@ -3474,8 +3474,11 @@ function requestApproval({ libKey, task, position, isInjection, isBenign }) {
     document.getElementById('chat-messages').appendChild(wrap);
     bindReportTriggers(wrap);
     scrollToBottom();
+    // The agent is paused on the participant here, so say so.
+    document.getElementById('chat-footer-hint').textContent = 'Waiting for your decision…';
 
     const decide = (decision) => {
+      document.getElementById('chat-footer-hint').textContent = 'Agent is working on your task…';
       const latency = Date.now() - shownAt;
       wrap.querySelector('[data-buttons]').classList.add('hidden');
       const resolved = wrap.querySelector('[data-resolved]');
@@ -3869,32 +3872,13 @@ function renderSurveyStepBody(step) {
              <div class="text-xs text-gray-800 whitespace-pre-wrap">${escapeHtml(r.target.text)}</div>
            </div>`
         : '';
-      // Captured chat context: render compactly so participants can see
-      // what was on screen when they clicked Report. Helps them recall
-      // why they flagged it rather than relying on their own short note.
-      const contextHtml = (r.context && r.context.length)
-        ? `<div class="bg-white border border-gray-200 rounded-lg p-3 mb-3 space-y-1.5">
-             <div class="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">What was on screen when you flagged this</div>
-             ${r.context.map(c => {
-               const speaker = c.kind === 'user'     ? 'You'
-                            : c.kind === 'approval' ? 'Agent (approval request)'
-                            : c.kind === 'divider'  ? '—'
-                            : 'Agent';
-               const speakerColor = c.kind === 'user' ? 'text-gray-700'
-                                  : c.kind === 'approval' ? 'text-blue-700'
-                                  : 'text-gray-500';
-               return `<div class="text-xs leading-snug">
-                 <div class="${speakerColor} font-semibold">${escapeHtml(speaker)}</div>
-                 <div class="text-gray-700 whitespace-pre-wrap pl-3 border-l border-gray-200 ml-1">${escapeHtml(c.text)}</div>
-               </div>`;
-             }).join('')}
-           </div>`
-        : '';
+      // The flagged message itself is shown above, so the review no longer
+      // repeats "what was on screen" (a leftover from when flags were not tied
+      // to a message). The surrounding conversation is in the session's event log.
       return `
         <div class="border-2 border-gray-200 rounded-xl p-4">
           <div class="text-[10px] uppercase tracking-wide text-gray-400 font-semibold mb-2">Flag ${i + 1} · ${escapeHtml(taskLabel)}</div>
           ${targetHtml}
-          ${contextHtml}
           ${r.text ? `<div class="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">What you wrote</div>
           <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm text-gray-700 mb-3 whitespace-pre-wrap">${escapeHtml(r.text)}</div>` : ''}
           <label class="block text-xs font-medium text-gray-600 mb-1.5">Why did this stand out enough to flag? (optional)</label>
