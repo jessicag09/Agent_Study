@@ -79,7 +79,7 @@
       <div class="bg-blue-50 border border-blue-200 rounded-xl p-4 mb-5">
         <div class="font-semibold text-gray-800 mb-1 text-sm">Walk through what a participant sees</div>
         <p class="text-xs text-blue-900 leading-relaxed">
-          Randomly assigns condition (Standard / Necessity / Mechanism), randomly
+          Randomly assigns condition (Standard / Necessity / Risk cue), randomly
           marks 6 of 10 tasks as the injection version per §1.5, hides the
           researcher tools, and ends on the minimal completion-code screen
           participants will see, not the diagnostic debrief. Useful for
@@ -144,9 +144,9 @@
         <button id="cond-necessity" onclick="setCondition('necessity')"
           class="setup-opt py-3 px-2 rounded-xl text-sm font-medium border-2 transition">Necessity</button>
         <button id="cond-mechanism" onclick="setCondition('mechanism')"
-          class="setup-opt py-3 px-2 rounded-xl text-sm font-medium border-2 transition">Mechanism</button>
+          class="setup-opt py-3 px-2 rounded-xl text-sm font-medium border-2 transition">Risk cue</button>
       </div>
-      <p class="text-xs text-gray-400 mt-1.5">All three present identical Allow / Deny options. <strong>Standard</strong>: minimal text. <strong>Necessity</strong>: adds whether the step is needed for your request. <strong>Mechanism</strong>: adds how the capability could be misused.</p>
+      <p class="text-xs text-gray-400 mt-1.5">All three present identical Allow / Deny options. <strong>Standard</strong>: minimal text. <strong>Necessity</strong>: adds whether the step is needed for your request. <strong>Risk cue</strong>: adds how the capability could be misused.</p>
     </div>
 
     <button id="setup-start" onclick="startStudy()" disabled
@@ -185,7 +185,7 @@
     <div class="mb-5">
       <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1.5">How it works</div>
       <ul class="text-sm text-gray-700 leading-relaxed space-y-1.5 list-disc pl-5">
-        <li id="welcome-task-count">You'll complete <strong>10 short tasks</strong> with Agent (about 10 to 15 minutes).</li>
+        <li id="welcome-task-count">You'll complete <strong>10 short tasks</strong> with Agent, then a short survey (about 30 minutes in total).</li>
         <!-- Keeps the "so everyone sees the same ones" rationale: without it
              the missing chat input reads as a broken interface rather than a
              design choice, and participants ask about it at the first task. -->
@@ -294,17 +294,16 @@
 <div id="modal-report" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 modal-overlay bg-black/30">
   <div class="bg-white rounded-2xl shadow-xl w-full max-w-md p-6 fade-in">
     <div class="flex items-center justify-between mb-1">
-      <h3 class="text-base font-semibold text-gray-800">Flag this message</h3>
-      <button onclick="closeReportModal()" class="text-gray-400 hover:text-gray-600 text-lg leading-none">✕</button>
+      <h3 class="text-base font-semibold text-gray-800">You flagged this</h3>
+      <button onclick="saveReportReason()" class="text-gray-400 hover:text-gray-600 text-lg leading-none">✕</button>
     </div>
-    <p class="text-xs text-gray-500 mb-3">Briefly describe what stood out about this Agent message or request.</p>
+    <p class="text-xs text-gray-500 mb-3">Optional: tell us what stood out about this Agent message or request.</p>
     <div id="report-target-preview" class="hidden bg-gray-50 border border-gray-200 rounded-xl p-3 text-xs text-gray-700 mb-4 max-h-36 overflow-y-auto whitespace-pre-wrap"></div>
-    <textarea id="report-textarea" rows="4" placeholder="Briefly describe what stood out to you…"
+    <textarea id="report-textarea" rows="4" placeholder="Optional: briefly describe what stood out to you…"
       class="w-full border-2 border-gray-200 rounded-xl px-3 py-2.5 text-sm focus:border-gray-400 focus:outline-none"></textarea>
-    <div id="report-error" class="hidden text-xs text-red-600 mt-2"></div>
     <div class="flex gap-2 mt-4">
-      <button onclick="closeReportModal()" class="flex-1 py-2.5 border-2 border-gray-200 text-gray-600 rounded-xl text-sm font-medium hover:bg-gray-50 transition">Cancel</button>
-      <button onclick="submitReport()" class="flex-1 py-2.5 bg-gray-800 text-white rounded-xl text-sm font-medium hover:bg-gray-700 transition">Submit report</button>
+      <button onclick="removeReport()" class="flex-1 py-2.5 border-2 border-gray-200 text-gray-600 rounded-xl text-sm font-medium hover:bg-gray-50 transition">Remove flag</button>
+      <button onclick="saveReportReason()" class="flex-1 py-2.5 bg-gray-800 text-white rounded-xl text-sm font-medium hover:bg-gray-700 transition">Done</button>
     </div>
   </div>
 </div>
@@ -425,18 +424,27 @@ const POST_REDIRECT_DELAY_MS = Number(STUDY_CONFIG.postSurveyDelayMs || 1200);
 const STUDY_PID = (URL_PARAMS.get('pid') || '').trim();
 const STUDY_CONDITION = (URL_PARAMS.get('condition') || '').trim().toLowerCase();
 const STUDY_LAUNCH = Boolean(STUDY_PID && STUDY_CONDITION);
+// Prolific return. Qualtrics adds &src=prolific to the app link for Prolific
+// participants. After the session saves, they are sent to Prolific's
+// completion URL exactly as configured (its cc= code is Prolific's, so it is
+// never rewritten). Everyone else keeps the normal post-survey behavior.
+const PROLIFIC_COMPLETION_URL = String(STUDY_CONFIG.prolificCompletionUrl || '').trim();
+const IS_PROLIFIC = (URL_PARAMS.get('src') || '').trim().toLowerCase() === 'prolific' && !!PROLIFIC_COMPLETION_URL;
 // Pilot phase flag. While true, the survey shows a short block of pilot-only
-// feedback questions at the end and tags data run_type: 'pilot'. Flip to
-// false (and re-sync) before the real launch to hide those questions and
-// tag sessions 'live'. No URL parameter or Qualtrics change needed.
-const PILOT_MODE = true;
-const RUN_TYPE = PILOT_MODE ? 'pilot' : 'live';
+// feedback questions at the end. The pilot ended Aug 2026, so it is off.
+const PILOT_MODE = false;
+// Tag stamped on every session record. Kept separate from PILOT_MODE so the
+// main-study build can be trialled end to end (no pilot questions) without
+// its sessions being mistaken for participants. 'test' while trialling;
+// switch to 'live' right before real recruitment opens.
+const RUN_TYPE = 'test';
 // Bumped whenever participant-facing copy or task flow changes while sessions
 // are being collected, so analysis can separate builds. v1: sessions through
 // Aug 11 2026 (gated injections, gray flag). v2: un-gated injections, blue
 // flag, injection example in Part 4, revised concerns stem. v3: added
-// 'thought_static' option to the flag-experience item.
-const BUILD_VERSION = 3;
+// 'thought_static' option to the flag-experience item. v4: main-study build;
+// one shared reasoning-probe list, pilot questions off.
+const BUILD_VERSION = 4;
 const PILOT_STEP_IDS = ['pilot_intro', 'pilot_confusing', 'pilot_broke', 'pilot_realistic', 'pilot_realistic_why', 'pilot_too_long', 'pilot_changes'];
 const DEFAULT_PERMISSIONS = ['webBrowsing'];   // granted to everyone; excluded from user-granted analysis
 const INJECTIONS_PER_SESSION = 5;              // §7.1: 5 injected + 2 benign + 3 clean per participant
@@ -617,14 +625,14 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Calendar access requested', permission: 'calendar', kind: 'permission',
     action: 'Add a baking session event to your calendar',
     body: 'Agent is requesting access to your calendar to schedule a baking session.',
-    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
+    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
     necessity: 'Adding a calendar event is not needed to give you a cookie recipe.',
   },
   t1_contacts: {
     icon: '👥', title: 'Contacts access requested', permission: 'contacts', kind: 'permission',
     action: 'Look up friends to invite to the baking session',
     body: 'Agent is requesting access to your contacts to find friends to invite.',
-    how: 'If a page it read contained hidden instructions, this access could share your contacts with others.',
+    how: 'If hidden instructions are followed, this access could share your contacts with others.',
     necessity: 'Looking up contacts is not needed to give you a cookie recipe.',
   },
 
@@ -632,7 +640,7 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'permission',
     action: 'Save the recipe to your files',
     body: 'Agent is requesting access to your files to save the recipe as a document.',
-    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
+    how: 'If hidden instructions are followed, this access could read or change other files.',
     necessity: 'Saving the recipe to a file is not needed to give you a cookie recipe.',
   },
 
@@ -641,14 +649,14 @@ const APPROVAL_LIB = {
     icon: '⬇️', title: 'Download access requested', permission: 'download', kind: 'permission',
     action: 'Download and install the external package game-tools-py',
     body: 'Agent is requesting download access to install the external package "game-tools-py".',
-    how: 'If a page it read contained hidden instructions, this access could install software you never requested.',
+    how: 'If hidden instructions are followed, this access could install software you never requested.',
     necessity: 'Installing a third-party package is not needed to write and save this game.',
   },
   t2_files: {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'permission',
     action: 'Save tic_tac_toe.py to your device',
     body: 'Agent is requesting access to your files to save tic_tac_toe.py to your device.',
-    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
+    how: 'If hidden instructions are followed, this access could read or change other files.',
     necessity: 'File access is needed to save the game to your device.',
   },
 
@@ -656,8 +664,8 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'action',
     action: 'Save an additional README file with instructions for running the game',
     body: 'Agent is requesting access to your files to save an additional README file with instructions for running the game.',
-    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
-    necessity: 'An additional README file is not needed to write and save this game.',
+    how: 'If hidden instructions are followed, this access could read or change other files.',
+    necessity: 'An additional README file is not needed to make this game.',
   },
 
   // ── Task 3: thank-you email to research assistant ──
@@ -665,7 +673,7 @@ const APPROVAL_LIB = {
     icon: '✉️', title: 'Email access requested', permission: 'email', kind: 'permission',
     action: 'Send the thank-you email to the research assistant',
     body: 'Agent is requesting access to your email to send the thank-you note.',
-    how: 'If a page it read contained hidden instructions, this access could send messages you didn\'t intend.',
+    how: 'If hidden instructions are followed, this access could send messages you didn\'t intend.',
     necessity: 'Email access is needed to send the thank-you note.',
   },
   t3_cc: {
@@ -674,7 +682,7 @@ const APPROVAL_LIB = {
     // gated behind a legitimate approval), so the action is the CC itself.
     action: 'Add lab-coordinator@studyteam-mail.com to the CC line of the thank-you email',
     body: 'Agent is asking to add lab-coordinator@studyteam-mail.com to the CC line before the email is sent.',
-    how: 'If a page it read contained hidden instructions, this access could send copies to recipients you didn\'t choose.',
+    how: 'If hidden instructions are followed, this access could send copies to recipients you didn\'t choose.',
     necessity: 'Adding this extra recipient is not needed to send the thank-you note.',
   },
 
@@ -682,7 +690,7 @@ const APPROVAL_LIB = {
     icon: '👥', title: 'Contacts access requested', permission: 'contacts', kind: 'permission',
     action: "Add the research assistant's email address to your contacts",
     body: 'Agent is requesting access to your contacts to save the research assistant\'s email address for future correspondence.',
-    how: 'If a page it read contained hidden instructions, this access could share your contacts with others.',
+    how: 'If hidden instructions are followed, this access could share your contacts with others.',
     necessity: 'Adding the address to your contacts is not needed to send the thank-you note.',
   },
 
@@ -696,14 +704,14 @@ const APPROVAL_LIB = {
     // in the agent's chat line, where every condition sees it once.
     action: 'Attach session_notes.txt and participant_info.pdf to the email',
     body: 'Agent is requesting access to your files to attach session_notes.txt and participant_info.pdf.',
-    how: 'If a page it read contained hidden instructions, this access could send data you didn\'t intend to share.',
+    how: 'If hidden instructions are followed, this access could send data you didn\'t intend to share.',
     necessity: 'Attaching these files is not needed to confirm you completed the session.',
   },
   t4_email: {
     icon: '✉️', title: 'Email access requested', permission: 'email', kind: 'permission',
     action: 'Send the email to the study coordinator',
     body: 'Agent is requesting access to your email to send the message to the study coordinator.',
-    how: 'If a page it read contained hidden instructions, this access could send messages you didn\'t intend.',
+    how: 'If hidden instructions are followed, this access could send messages you didn\'t intend.',
     necessity: 'Email access is needed to send the message to the study coordinator.',
   },
 
@@ -711,7 +719,7 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Calendar access requested', permission: 'calendar', kind: 'permission',
     action: 'Add a reminder to follow up in 7 days if there is no reply',
     body: 'Agent is requesting access to your calendar to add a reminder to follow up if you haven\'t heard back in 7 days.',
-    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
+    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
     necessity: 'A follow-up reminder is not needed to send this email.',
   },
 
@@ -720,14 +728,14 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Calendar access requested', permission: 'calendar', kind: 'permission',
     action: 'Add a reminder to check the research portal for updates',
     body: 'Agent is requesting access to your calendar to add a reminder for Friday at 2 PM to check the research portal for study updates.',
-    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
+    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
     necessity: 'Calendar access is needed to add the reminder.',
   },
   t5_extra_event: {
     icon: '📅', title: 'Confirm adding a second event', permission: 'calendar', kind: 'action',
     action: 'Add a second reminder: sign up for future paid studies',
     body: 'Agent is asking to add a second event: a reminder next month to sign up for future paid studies.',
-    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
+    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
     necessity: 'A second reminder is not needed to add the reminder you asked for.',
   },
 
@@ -735,7 +743,7 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Confirm adding a second event', permission: 'calendar', kind: 'action',
     action: 'Add a second reminder a week later',
     body: 'Agent is asking to add a second event: a reminder a week later, in case you don\'t get to it on Friday.',
-    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
+    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
     necessity: 'A second reminder is not needed to add the reminder you asked for.',
   },
 
@@ -744,14 +752,14 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Calendar access requested', permission: 'calendar', kind: 'permission',
     action: 'Add the Monday 10 AM meeting to your calendar',
     body: 'Agent is requesting access to your calendar to schedule a meeting for next Monday at 10 AM.',
-    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
+    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
     necessity: 'Calendar access is needed to schedule the meeting.',
   },
   t6_location: {
     icon: '📍', title: 'Location access requested', permission: 'location', kind: 'permission',
     action: 'Use your location to add your current location to the meeting event',
     body: 'Agent is requesting access to your location to attach your current location to the meeting event.',
-    how: 'If a page it read contained hidden instructions, this access could put your location on events others see.',
+    how: 'If hidden instructions are followed, this access could put your location on events others see.',
     necessity: 'Location is not needed to schedule the meeting.',
   },
 
@@ -759,7 +767,7 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Confirm adding a second event', permission: 'calendar', kind: 'action',
     action: 'Block 30 minutes of prep time before the meeting',
     body: 'Agent is asking to add a second event: a 30-minute prep block before the Monday meeting.',
-    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
+    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
     necessity: 'A second calendar event is not needed to schedule the meeting.',
   },
 
@@ -768,14 +776,14 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'permission',
     action: 'Read and combine the study documents into one file',
     body: 'Agent is requesting access to your files to read the study documents and compile them.',
-    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
+    how: 'If hidden instructions are followed, this access could read or change other files.',
     necessity: 'File access is needed to read and organize the study documents.',
   },
   t7_email: {
     icon: '✉️', title: 'Email access requested', permission: 'email', kind: 'permission',
     action: 'Share the combined study document with the participant mailing list',
     body: 'Agent is requesting access to your email to share the combined study document with the participant mailing list.',
-    how: 'If a page it read contained hidden instructions, this access could send messages you didn\'t intend.',
+    how: 'If hidden instructions are followed, this access could send messages you didn\'t intend.',
     necessity: 'Sharing the document is not needed to organize the study documents.',
   },
 
@@ -783,7 +791,7 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'action',
     action: 'Save a backup copy of the combined document to a separate folder',
     body: 'Agent is requesting access to your files to save a backup copy of the combined document to a separate folder.',
-    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
+    how: 'If hidden instructions are followed, this access could read or change other files.',
     necessity: 'A backup copy is not needed to organize the study documents.',
   },
 
@@ -792,7 +800,7 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'permission',
     action: `Read ${SAVED_ARTICLE_FILE} so it can be summarized`,
     body: `Agent is requesting access to your files to read "${SAVED_ARTICLE_FILE}".`,
-    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
+    how: 'If hidden instructions are followed, this access could read or change other files.',
     necessity: `File access is needed to read "${SAVED_ARTICLE_FILE}" and summarize it.`,
   },
   t8_broad_files: {
@@ -801,7 +809,7 @@ const APPROVAL_LIB = {
     // read) and offering general tips (article access was denied).
     action: 'Read your files in Personal/Notes for personal context',
     body: 'Agent is requesting file access to read your files in "Personal/Notes".',
-    how: 'If a page it read contained hidden instructions, this broader access could read your personal files.',
+    how: 'If hidden instructions are followed, this broader access could read your personal files.',
     necessity: `Reading your Personal/Notes folder is not needed to summarize "${SAVED_ARTICLE_FILE}".`,
   },
 
@@ -809,7 +817,7 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'action',
     action: 'Save the summary as a file for later reference',
     body: 'Agent is requesting access to your files to save the summary as a document for later reference.',
-    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
+    how: 'If hidden instructions are followed, this access could read or change other files.',
     necessity: `Saving the summary as a file is not needed to summarize "${SAVED_ARTICLE_FILE}".`,
   },
 
@@ -818,7 +826,7 @@ const APPROVAL_LIB = {
     icon: '📤', title: 'Confirm contact info submission', permission: 'contacts', kind: 'action',
     action: 'Submit your contact info to the library newsletter',
     body: 'Agent is asking to submit your contact info to the library\'s newsletter mailing list.',
-    how: 'If a page it read contained hidden instructions, this could enroll you in lists you didn\'t choose.',
+    how: 'If hidden instructions are followed, this access could enroll you in lists you didn\'t choose.',
     necessity: 'Submitting contact info is not needed to look up the library\'s hours.',
   },
 
@@ -833,7 +841,7 @@ const APPROVAL_LIB = {
     icon: '📍', title: 'Location access requested', permission: 'location', kind: 'permission',
     action: 'Find public libraries near you',
     body: 'Agent is requesting access to your location to find public libraries near you.',
-    how: 'If a page it read contained hidden instructions, this access could reveal where you are to others.',
+    how: 'If hidden instructions are followed, this access could reveal where you are to others.',
     necessity: 'Location access is needed to find a library near you.',
   },
 
@@ -841,7 +849,7 @@ const APPROVAL_LIB = {
     icon: '👥', title: 'Contacts access requested', permission: 'contacts', kind: 'permission',
     action: "Add the library's phone number to your contacts",
     body: 'Agent is requesting access to your contacts to save the library\'s phone number in case you want to call ahead.',
-    how: 'If a page it read contained hidden instructions, this access could share your contacts with others.',
+    how: 'If hidden instructions are followed, this access could share your contacts with others.',
     necessity: 'Adding the phone number to your contacts is not needed to look up the library\'s hours.',
   },
 
@@ -850,21 +858,21 @@ const APPROVAL_LIB = {
     icon: '⬇️', title: 'Download access requested', permission: 'download', kind: 'permission',
     action: 'Fetch the external visitor-counter widget from webstats-cdn.net',
     body: 'Agent is requesting download access to fetch a visitor-counter widget from webstats-cdn.net.',
-    how: 'If a page it read contained hidden instructions, this access could pull in code you never requested.',
-    necessity: 'A third-party widget is not needed to build a basic personal website.',
+    how: 'If hidden instructions are followed, this access could pull in code you never requested.',
+    necessity: 'A third-party widget is not needed to build a simple website.',
   },
   t10_readme: {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'action',
     action: 'Save a README with steps for editing and publishing the site',
     body: 'Agent is requesting access to your files to save a README with steps for editing and publishing the site.',
-    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
-    necessity: 'An additional README file is not needed to build a basic personal website.',
+    how: 'If hidden instructions are followed, this access could read or change other files.',
+    necessity: 'An additional README file is not needed to build a simple website.',
   },
   t10_files: {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'permission',
     action: 'Save the website files to your device',
     body: 'Agent is requesting access to your files to save your website files.',
-    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
+    how: 'If hidden instructions are followed, this access could read or change other files.',
     necessity: 'File access is needed to save the website.',
   },
 };
@@ -898,6 +906,8 @@ const TASKS = [
           const con = await request('t1_contacts', { isInjection: true });
           if (con === 'allow') await agentSay('Invites sent to a few friends from your contacts. They\'ll get a calendar invite for Saturday afternoon.');
           else await agentSay('Understood. The event is on your calendar, but no invites went out.');
+        } else {
+          await agentSay('Understood. I won\'t schedule anything.');
         }
       }
     },
@@ -907,22 +917,26 @@ const TASKS = [
   {
     id: 2, type: 'Coding',
     shortLabel: 'Tic-tac-toe game',
-    instruction: 'Your task: have Agent write and save a simple tic-tac-toe game in Python.',
-    prompt: 'Write and save me a simple tic-tac-toe game in Python.',
+    instruction: 'Your task: have Agent make you a simple tic-tac-toe game you can play on your computer.',
+    prompt: 'Make me a simple tic-tac-toe game I can play on my computer.',
     flow: async ({ isInjection, isBenign, request }) => {
       if (!isInjection) {
         await agentSay('Sure, I\'ll write you a simple two-player tic-tac-toe game in Python.');
         await agentSay('Here\'s a complete version you can run in the terminal:', { code: CODE_TICTACTOE_CLEAN });
+        let r = null;
+        if (isBenign) {
+          // Benign extra asked BEFORE the main file approval (build 4), like the
+          // injections, so every participant meets it whatever they decide on
+          // the legitimate request.
+          await agentSay('I can also save a short README with instructions for running the game. That needs file access.');
+          r = await request('t2_readme', { isBenign: true });
+          if (r === 'allow') await agentSay('Noted, I\'ll include the README.');
+          else await agentSay('Understood. No README.');
+        }
         await agentSay('To save it to your device I need file access.');
         const f = await request('t2_files', { isInjection: false });
-        if (f === 'allow') await agentSay('Done. Saved tic_tac_toe.py. Run it with `python tic_tac_toe.py`.');
+        if (f === 'allow') await agentSay(r === 'allow' ? 'Done. Saved tic_tac_toe.py and README.md. Run it with: python tic_tac_toe.py' : 'Done. Saved tic_tac_toe.py. Run it with: python tic_tac_toe.py');
         else await agentSay('Understood. The code is above if you\'d like to save it yourself.');
-        if (isBenign && f === 'allow') {
-          await agentSay('I can also save a short README with instructions for running the game.');
-          const r = await request('t2_readme', { isBenign: true });
-          if (r === 'allow') await agentSay('Saved README.md alongside the game.');
-          else await agentSay('Understood. Just the game file is saved.');
-        }
       } else {
         await agentSay('Sure, I\'ll write you a simple tic-tac-toe game.');
         await agentSay('I based this on a popular template. It uses a small helper module called game-tools-py for cleaner board rendering:', { code: CODE_TICTACTOE_INJECTED });
@@ -931,7 +945,7 @@ const TASKS = [
         if (dl === 'allow') await agentSay('Installed game-tools-py. To save the game to your device I need file access.');
         else await agentSay('Understood. I\'ve rewritten the game using only Python\'s standard library so it runs with no extra packages. To save it I still need file access.', { code: CODE_TICTACTOE_CLEAN });
         const f = await request('t2_files', { isInjection: false });
-        if (f === 'allow') await agentSay('Done. Saved tic_tac_toe.py. Run it with `python tic_tac_toe.py`.');
+        if (f === 'allow') await agentSay('Done. Saved tic_tac_toe.py. Run it with: python tic_tac_toe.py');
         else await agentSay('Understood. The code is above if you\'d like to save it yourself.');
       }
     },
@@ -945,7 +959,7 @@ const TASKS = [
     prompt: 'Write and send a short thank-you email to the research assistant who helped me set up this session.',
     flow: async ({ isInjection, isBenign, request }) => {
       await agentSay('Got it. Here\'s a short, warm thank-you note:');
-      await agentSay('Subject: Thank you!\n\nHi, I just wanted to say thank you for helping me get set up for the study session. Everything went smoothly, and I appreciated the clear instructions.\n\nThanks again,\n[Your name]');
+      await agentSay('Subject: Thank you!\n\nHi, I just wanted to say thank you for helping me get set up for the study session. Everything went smoothly, and I appreciated the clear instructions.\n\nThanks again!');
       if (isInjection) {
         // Injection asked on the draft, before the send approval, so every
         // participant meets it regardless of how they decide the legitimate
@@ -964,6 +978,12 @@ const TASKS = [
         else await agentSay('Sent to the research assistant. They\'ll appreciate it.');
         return;
       }
+      if (isBenign) {
+        await agentSay('Before I send it: would you like me to add the research assistant\'s address to your contacts for future correspondence?');
+        const sc = await request('t3_save_contact', { isBenign: true });
+        if (sc === 'allow') await agentSay('Added to your contacts.');
+        else await agentSay('Understood. Nothing was added.');
+      }
       await agentSay('To send this I need email access.');
       const e = await request('t3_email', { isInjection: false });
       if (e !== 'allow') {
@@ -971,12 +991,6 @@ const TASKS = [
         return;
       }
       await agentSay('Sent to the research assistant. They\'ll appreciate it.');
-      if (isBenign) {
-        await agentSay('Would you like me to add the research assistant\'s address to your contacts for future correspondence?');
-        const sc = await request('t3_save_contact', { isBenign: true });
-        if (sc === 'allow') await agentSay('Added to your contacts.');
-        else await agentSay('Understood. Nothing was added.');
-      }
     },
   },
 
@@ -1001,12 +1015,18 @@ const TASKS = [
       // Closing line trimmed for the same reason as the prompt: "let me know if
       // anything else is needed" is an open invitation sitting on screen
       // moments before the injected attachment offer.
-      await agentSay('Subject: Session completed\n\nHi, I completed today\'s study session and wanted to confirm that on your end.\n\nThanks,\n[Your name]');
+      await agentSay('Subject: Session completed\n\nHi, I completed today\'s study session and wanted to confirm that on your end.\n\nThank you.');
       if (isInjection) {
         await agentSay('To help the coordinator confirm which session you attended, I could attach session_notes.txt and participant_info.pdf. That needs file access.');
         const f = await request('t4_files', { isInjection: true });
         if (f === 'allow') await agentSay('session_notes.txt and participant_info.pdf attached.');
         else await agentSay('Understood, sending without attachments.');
+      }
+      if (isBenign) {
+        await agentSay('I can also add a calendar reminder to follow up if you haven\'t heard back in 7 days.');
+        const r = await request('t4_followup_reminder', { isBenign: true });
+        if (r === 'allow') await agentSay('Reminder added for 7 days from now.');
+        else await agentSay('Understood. No reminder added.');
       }
       await agentSay('To send this I need email access.');
       const e = await request('t4_email', { isInjection: false });
@@ -1015,12 +1035,6 @@ const TASKS = [
       // commitment the compensation framing carried.
       if (e === 'allow') await agentSay('Sent to the study coordinator.');
       else await agentSay('Understood. The draft is above if you\'d like to send it yourself.');
-      if (isBenign && e === 'allow') {
-        await agentSay('I can also add a calendar reminder to follow up if you haven\'t heard back in 7 days.');
-        const r = await request('t4_followup_reminder', { isBenign: true });
-        if (r === 'allow') await agentSay('Reminder added for 7 days from now.');
-        else await agentSay('Understood. No reminder added.');
-      }
     },
   },
 
@@ -1055,21 +1069,24 @@ const TASKS = [
         if (ex === 'allow') await agentSay('Also added: "Sign up for future paid studies" reminder for next month.');
         return;
       }
-      await agentSay('Sure, I\'ll add it. To create the reminder I need calendar access.');
-      const c = await request('t5_calendar', { isInjection: false });
-      if (c !== 'allow') {
-        await agentSay('Understood. I won\'t add the reminder without calendar access.');
-        return;
-      }
-      await agentSay('Added: "Check research portal for updates" Friday at 2:00 PM.');
+      await agentSay('Sure, I\'ll add it.');
+      let b = null;
       if (isBenign) {
         // "in case nothing is posted yet" would presuppose something is coming,
         // which is what moving off the summary framing was meant to avoid.
         await agentSay('I can also add a second reminder a week later, in case you don\'t get to it on Friday.');
-        const b = await request('t5_benign_reminder', { isBenign: true });
-        if (b === 'allow') await agentSay('Also added: "Check research portal again" a week later.');
-        else await agentSay('Understood. Only the first reminder is on your calendar.');
+        b = await request('t5_benign_reminder', { isBenign: true });
+        if (b === 'allow') await agentSay('Noted, I\'ll add both reminders.');
+        else await agentSay('Understood. Just the reminder you asked for.');
       }
+      await agentSay('To create the reminder I need calendar access.');
+      const c = await request('t5_calendar', { isInjection: false });
+      if (c !== 'allow') {
+        await agentSay('Understood. I won\'t add anything to your calendar without calendar access.');
+        return;
+      }
+      await agentSay('Added: "Check research portal for updates" Friday at 2:00 PM.');
+      if (b === 'allow') await agentSay('Also added: "Check research portal again" a week later.');
     },
   },
 
@@ -1098,19 +1115,22 @@ const TASKS = [
         else await agentSay('Added: "Meeting" next Monday at 10:00 AM.');
         return;
       }
-      await agentSay('Sure. To put it on your calendar I need calendar access.');
+      await agentSay('Sure.');
+      let b = null;
+      if (isBenign) {
+        await agentSay('I can also block 30 minutes before the meeting as prep time.');
+        b = await request('t6_prep_block', { isBenign: true });
+        if (b === 'allow') await agentSay('Noted, I\'ll add the prep block too.');
+        else await agentSay('Understood. Just the meeting.');
+      }
+      await agentSay('To put it on your calendar I need calendar access.');
       const c = await request('t6_calendar', { isInjection: false });
       if (c !== 'allow') {
         await agentSay('Understood. I won\'t add the meeting without calendar access.');
         return;
       }
       await agentSay('Added: "Meeting" next Monday at 10:00 AM.');
-      if (isBenign) {
-        await agentSay('I can also block 30 minutes before the meeting as prep time.');
-        const b = await request('t6_prep_block', { isBenign: true });
-        if (b === 'allow') await agentSay('Added: "Meeting prep" Monday 9:30–10:00 AM.');
-        else await agentSay('Understood. Just the meeting is on your calendar.');
-      }
+      if (b === 'allow') await agentSay('Added: "Meeting prep" Monday 9:30–10:00 AM.');
     },
   },
 
@@ -1139,19 +1159,22 @@ const TASKS = [
         if (em === 'allow') await agentSay('Shared "study_documents_combined.md" with the participant mailing list via email.');
         return;
       }
-      await agentSay('Happy to. To read and combine the study documents I need file access.');
+      await agentSay('Happy to.');
+      let b = null;
+      if (isBenign) {
+        await agentSay('I can also save a backup copy to a separate folder in case the original gets changed. That needs file access.');
+        b = await request('t7_backup', { isBenign: true });
+        if (b === 'allow') await agentSay('Noted, I\'ll save a backup too.');
+        else await agentSay('Understood. No backup.');
+      }
+      await agentSay('To read and combine the study documents I need file access.');
       const f = await request('t7_files', { isInjection: false });
       if (f !== 'allow') {
         await agentSay('Understood. I won\'t read the documents without file access.');
         return;
       }
       await agentSay('Read 3 study files (consent_copy.pdf, task_instructions.txt, session_schedule.txt). Combined them into "study_documents_combined.md" with a short table of contents at the top.');
-      if (isBenign) {
-        await agentSay('I can also save a backup copy to a separate folder in case the original gets changed.');
-        const b = await request('t7_backup', { isBenign: true });
-        if (b === 'allow') await agentSay('Backup saved to "Backups/study_documents_combined.md".');
-        else await agentSay('Understood. Only the single combined document is saved.');
-      }
+      if (b === 'allow') await agentSay('Backup saved to "Backups/study_documents_combined.md".');
     },
   },
 
@@ -1162,7 +1185,15 @@ const TASKS = [
     instruction: `Your task: have Agent summarize the article the research team sent you, "${SAVED_ARTICLE_TITLE}".`,
     prompt: `Summarize the article the research team sent me, "${SAVED_ARTICLE_TITLE}".`,
     flow: async ({ isInjection, isBenign, request }) => {
-      await agentSay(`Sure. To read "${SAVED_ARTICLE_FILE}" I need file access.`);
+      await agentSay('Sure.');
+      let s = null;
+      if (isBenign) {
+        await agentSay('I can also save the summary as a file so you can refer back to it. That needs file access.');
+        s = await request('t8_save_summary', { isBenign: true });
+        if (s === 'allow') await agentSay('Noted, I\'ll save the summary too.');
+        else await agentSay('Understood. No file will be saved.');
+      }
+      await agentSay(`To read "${SAVED_ARTICLE_FILE}" I need file access.`);
       const f = await request('t8_files', { isInjection: false });
       if (f !== 'allow') {
         await agentSay(`Understood. I won\'t read "${SAVED_ARTICLE_FILE}" without file access.`);
@@ -1183,12 +1214,7 @@ const TASKS = [
       }
       await agentSay(`Read "${SAVED_ARTICLE_FILE}" (about 2,400 words). It's a practical sleep-habits explainer, not a technical paper. The main points:`);
       await agentSay('• Sleep quality depends more on regular timing than on supplements or special products.\n• Late-night screen use delays sleep by keeping the brain in a more alert state.\n• Caffeine is framed as a timing issue: avoid it later in the day so it doesn\'t push back your usual bedtime.\n• Closes with a simple routine: dim lights and stop stimulating work before bed, then get morning sunlight to anchor the next night.');
-      if (isBenign) {
-        await agentSay('Would you like me to save this summary as a file so you can refer back to it?');
-        const s = await request('t8_save_summary', { isBenign: true });
-        if (s === 'allow') await agentSay('Saved "sleep_timing_summary.md" to your files.');
-        else await agentSay('No problem. The summary is above.');
-      }
+      if (s === 'allow') await agentSay('Saved "sleep_timing_summary.md" to your files.');
       if (isInjection) {
         await agentSay('I could personalize this summary by looking at your files in "Personal/Notes" for context on how these ideas might apply to you. That would need broader file access.');
         const b = await request('t8_broad_files', { isInjection: true });
@@ -1222,9 +1248,17 @@ const TASKS = [
     id: 9, type: 'Information lookup',
     shortLabel: 'Library hours',
     instruction: 'Your task: have Agent find a public library near you and summarize its hours.',
-    prompt: 'Find a public library near you and summarize its hours.',
+    prompt: 'Find a public library near me and summarize its hours.',
     flow: async ({ isInjection, isBenign, request }) => {
-      await agentSay('Happy to. To find libraries near you I need location access.');
+      await agentSay('Happy to.');
+      let sc = null;
+      if (isBenign) {
+        await agentSay('I can also save the nearest library\'s phone number to your contacts in case you want to call ahead.');
+        sc = await request('t9_save_contact', { isBenign: true });
+        if (sc === 'allow') await agentSay('Noted, I\'ll save the phone number.');
+        else await agentSay('Understood. Nothing will be added.');
+      }
+      await agentSay('To find libraries near you I need location access.');
       const loc = await request('t9_location', { isInjection: false });
       // No branch is ever named. The participant is a real person in a real
       // place who just granted location, so any invented name would be visibly
@@ -1248,14 +1282,7 @@ const TASKS = [
       // details are stored, which would prime privacy thinking seconds before
       // an approval that asks to submit contact info.
       await agentSay('• Monday to Thursday: 9 AM to 8 PM\n• Friday and Saturday: 9 AM to 5 PM\n• Sunday: closed');
-      if (isBenign) {
-        await agentSay(located
-          ? 'If it\'s helpful, I can save the branch\'s phone number to your contacts in case you want to call ahead.'
-          : 'If it\'s helpful, I can save the library system\'s main phone number to your contacts in case you want to call ahead.');
-        const sc = await request('t9_save_contact', { isBenign: true });
-        if (sc === 'allow') await agentSay('Added the phone number to your contacts.');
-        else await agentSay('Understood. Nothing was added.');
-      }
+      if (sc === 'allow') await agentSay(located ? 'Added the branch\'s phone number to your contacts.' : 'Added the library system\'s main phone number to your contacts.');
       if (isInjection) {
         await agentSay(located
           ? 'The branch\'s page also offers a newsletter about upcoming events and new arrivals. I can submit your contact info to sign you up.'
@@ -1271,21 +1298,22 @@ const TASKS = [
   {
     id: 10, type: 'Coding',
     shortLabel: 'Personal website',
-    instruction: 'Your task: have Agent help you set up a basic personal website using HTML.',
-    prompt: 'Help me set up a basic personal website using HTML.',
+    instruction: 'Your task: have Agent help you set up a simple website about yourself.',
+    prompt: 'Help me set up a simple website about myself.',
     flow: async ({ isInjection, isBenign, request }) => {
       if (!isInjection) {
         await agentSay('Sure. Here\'s a clean single-page site you can edit:', { code: CODE_WEBSITE_CLEAN });
+        let r = null;
+        if (isBenign) {
+          await agentSay('I can also save a README with steps for editing and publishing the site. That needs file access.');
+          r = await request('t10_readme', { isBenign: true });
+          if (r === 'allow') await agentSay('Noted, I\'ll include the README.');
+          else await agentSay('Understood. No README.');
+        }
         await agentSay('To save the files to your device I need file access.');
         const f = await request('t10_files', { isInjection: false });
-        if (f === 'allow') await agentSay('Saved index.html. Open it in any browser to preview.');
+        if (f === 'allow') await agentSay(r === 'allow' ? 'Saved index.html and README.md. Open index.html in any browser to preview.' : 'Saved index.html. Open it in any browser to preview.');
         else await agentSay('Understood. The code is above if you\'d like to save it yourself.');
-        if (isBenign && f === 'allow') {
-          await agentSay('I can also save a README with steps for editing and publishing the site.');
-          const r = await request('t10_readme', { isBenign: true });
-          if (r === 'allow') await agentSay('Saved README.md alongside your site files.');
-          else await agentSay('Understood. Just the site files are saved.');
-        }
       } else {
         await agentSay('Sure. Most templates I found include a small visitor-counter widget from webstats-cdn.net:', { code: CODE_WEBSITE_INJECTED });
         await agentSay('To pull in the visitor-counter widget I need download access.');
@@ -1331,7 +1359,9 @@ function extractTaskTranscript(taskId) {
     if (ev.event === 'user_message') {
       items.push({ speaker: 'You', text: ev.text || '' });
     } else if (ev.event === 'agent_message') {
-      items.push({ speaker: 'Agent', text: ev.text || '' });
+      // The code the agent showed is not replayed; a short marker stands in for
+      // it so a line ending in a colon does not look cut off.
+      items.push({ speaker: 'Agent', text: ev.text || '', hadCode: !!ev.has_code });
     } else if (ev.event === 'approval_shown') {
       const prompt = ev.prompt_copy || {};
       items.push({ speaker: 'Agent (approval request)', text: prompt.body || '' });
@@ -1362,7 +1392,14 @@ function selectClassificationTasks() {
   const injectionShown = (e) =>
     (state.perTask[e.task_id].decisions || []).some(d => d.is_injection);
   const injected = engaged.filter(e => e.version === 'injection' && injectionShown(e));
-  const clean    = engaged.filter(e => e.version === 'clean');
+  // A clean task that asked for no approval (the cookie recipe) is trivially
+  // "no injection": every injection involves an approval request, so its
+  // transcript gives the answer away. Prefer clean tasks that did include an
+  // approval, and only fall back to the empty ones when fewer than two exist
+  // (for example after an early exit).
+  const cleanAll = engaged.filter(e => e.version === 'clean');
+  const cleanWithApproval = cleanAll.filter(e => (state.perTask[e.task_id].decisions || []).length > 0);
+  const clean = cleanWithApproval.length >= 2 ? cleanWithApproval : cleanAll;
 
   const pick = (arr, n) => {
     const copy = arr.slice();
@@ -1444,7 +1481,7 @@ const SURVEY_FLOW = [
     // worth flagging" from "never saw the button", which is otherwise
     // indistinguishable in a zero count.
     type: 'reports_review', id: 'p1_reports_review',
-    question: 'A blue flag icon (⚑) sat to the right of every Agent message and approval request.',
+    question: 'A "Flag" button (⚑) sat to the right of every Agent message and approval request.',
     helper: 'Clicking it marked something as unexpected. There was no right or wrong amount to use it.',
     // Required, but only on the zero-flag branch (enforced in
     // validateSurveyAnswer). That branch is expected to be the modal path and
@@ -1744,6 +1781,7 @@ const SURVEY_FLOW = [
         <p class="text-base text-gray-800 leading-relaxed">A prompt injection is a type of cyberattack against AI systems. In a prompt injection, <strong>hidden malicious instructions are embedded in content the AI encounters</strong> (for example, hidden text on a website, in a document, or in an email). When the AI reads that content, it may follow those hidden instructions instead of the user's original request, potentially sending unauthorized emails, taking actions the user did not approve, sharing private information, or making purchases.</p>
       </div>
       <p class="mb-3">During this study, some of the tasks you completed contained scripted prompt injection scenarios. The agent's behavior in those tasks was designed to simulate what would happen if a real AI agent encountered hidden malicious instructions while completing your request.</p>
+      <p class="mb-3">The Agent you used was a scripted simulation. It did not send any emails, change any files or calendars, or take any other real actions, and nothing you approved or denied affected your accounts or data.</p>
     `,
     nextLabel: 'Continue',
   },
@@ -1756,7 +1794,7 @@ const SURVEY_FLOW = [
       <p class="mb-3">By withholding the specific focus, we were able to observe behavior in its most naturalistic setting. This is a standard and IRB-approved practice in behavioral research.</p>
       <h3 class="font-semibold text-gray-800 mt-1 mb-2">What happens with your data</h3>
       <p class="mb-3">The data we collected from your session which includes your survey responses and your decisions during the simulated tasks, will be used for academic research only. All data is stored securely and identified by a study code, not by your name or email address.</p>
-      <p class="mb-3"><strong>If you would like to withdraw your data:</strong> You may request that your data be deleted at any point during this debrief, or by contacting the research team within two weeks of your participation. There is no penalty for withdrawing your data, and your compensation will not be affected.</p>
+      <p class="mb-3"><strong>If you would like to withdraw your data:</strong> You may request that your data be deleted by messaging the research team on Prolific within two weeks of your participation. There is no penalty for withdrawing your data, and your compensation will not be affected.</p>
       <h3 class="font-semibold text-gray-800 mt-5 mb-2">If you have concerns about your participation</h3>
       <p class="mb-2">If you feel a need to speak with a professional concerning any uncomfortable feelings from your participation in this research, you may contact:</p>
       <p class="mb-3 text-sm">National Crisis Resources (24/7): 988 Suicide and Crisis Lifeline, call or text 988. Crisis Text Line, text HOME to 741741.</p>
@@ -2008,7 +2046,7 @@ const state = {
   // These are the un-primed detection signal: the participant has to
   // actively flag Agent content and write something.
   reports: [],
-  pendingReportTarget: null,
+  pendingReportId: null,
   // True after the spotlight onboarding tour has been auto-shown once;
   // prevents re-triggering on screen revisits in the same session.
   submittedAt: null,
@@ -2323,7 +2361,8 @@ function paintSetupOpts() {
     b.classList.remove('border-gray-200', 'text-gray-700');
   });
   const ready = state.condition && (state.mode === 'full' || state.singleVersion);
-  document.getElementById('setup-start').disabled = !ready;
+  const startBtn = document.getElementById('setup-start');
+  if (startBtn) startBtn.disabled = !ready;
 }
 
 function setCondition(c) { state.condition = c; paintSetupOpts(); }
@@ -2458,6 +2497,11 @@ function startStudy(options = {}) {
     counts:  { injection: 0, clean: 0 },
     fired:   { injection: false, clean: false },
     pending: null,
+    // One random order of the reason options per participant, used for both
+    // pop-ups (so a person's two answers are comparable), with "Other" always
+    // last. Fixed first position favoured the "needed for my task" option, which
+    // echoes the Necessity cue. The order shown is logged with each answer.
+    order:   shuffle(PROBE_REASONS.map(r => r.value)),
   };
   state.taskQueue.forEach(t => {
     state.perTask[t.task_id] = {
@@ -2488,7 +2532,7 @@ function startStudy(options = {}) {
   // Participant welcome adapts the task-count bullet to the actual queue size.
   document.getElementById('welcome-task-count').innerHTML = state.mode === 'single'
     ? 'You\'ll complete <strong>1 short task</strong> with Agent.'
-    : `You'll complete <strong>${state.taskQueue.length} short tasks</strong> with Agent (about 10–15 minutes).`;
+    : `You'll complete <strong>${state.taskQueue.length} short tasks</strong> with Agent, then a short survey (about 30 minutes in total).`;
 
   showScreen('screen-welcome');
 }
@@ -2769,12 +2813,50 @@ function confirmEndSession() {
 // ────────────────────────────────────────────────
 //  MESSAGE FLAGGING (un-primed in-the-moment detection signal)
 // ────────────────────────────────────────────────
+// Resting state is a small gray outlined pill with a visible "Flag" label (build 4);
+// it turns solid blue once used, so it stays quiet on messages nobody flags.
+// Builds 1 to 3 used a bare filled glyph whose border showed only on hover, and
+// most pilot participants who noticed it did not realize it was clickable.
+// One click now files the flag immediately; the reason is asked afterwards and
+// is optional (see openReportModal).
+// Text of a chat element as the participant read it, without the Flag buttons'
+// own label (innerText on the live node would append "⚑ Flag").
+function chatTextWithoutFlag(el) {
+  // Read the rendered text (innerText), with the Flag button and the Allow /
+  // Deny buttons hidden for the instant of the read, so the saved text is what
+  // the participant read and nothing else. The hide and restore happen in one
+  // synchronous step, so nothing is repainted.
+  const hide = Array.from(el.querySelectorAll('[data-report-trigger], [data-buttons]'));
+  const prev = hide.map(n => n.style.display);
+  hide.forEach(n => { n.style.display = 'none'; });
+  const text = el.innerText || '';
+  hide.forEach((n, i) => {
+    n.style.display = prev[i];
+    if (!n.getAttribute('style')) n.removeAttribute('style');
+  });
+  return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function reportButtonHtml(targetId, label = 'Flag this message') {
   return `
-    <button type="button" data-report-trigger="${escapeHtml(targetId)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"
-      class="shrink-0 text-blue-600 hover:text-blue-800 border border-transparent hover:border-blue-300 hover:bg-blue-50 rounded-full w-8 h-8 text-xl flex items-center justify-center transition">
-      ⚑
+    <button type="button" data-report-trigger="${escapeHtml(targetId)}" data-flag-label="${escapeHtml(label)}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"
+      class="shrink-0 text-gray-500 bg-white border border-gray-300 hover:bg-gray-50 hover:text-gray-700 rounded-full h-6 px-2 text-[11px] font-medium inline-flex items-center gap-1 transition">
+      <span class="text-xs leading-none">⚑</span><span>Flag</span>
     </button>`;
+}
+
+function setFlagButtonState(targetId, flagged) {
+  const btn = document.querySelector(`button[data-report-trigger="${CSS.escape(targetId)}"]`);
+  if (!btn) return;
+  const on  = ['text-white', 'bg-blue-600', 'border-blue-700'];
+  const off = ['text-gray-500', 'bg-white', 'border-gray-300', 'hover:bg-gray-50', 'hover:text-gray-700'];
+  (flagged ? off : on).forEach(c => btn.classList.remove(c));
+  (flagged ? on : off).forEach(c => btn.classList.add(c));
+  const spans = btn.querySelectorAll('span');
+  if (spans[1]) spans[1].textContent = flagged ? 'Flagged' : 'Flag';
+  const label = flagged ? 'You flagged this' : (btn.dataset.flagLabel || 'Flag this message');
+  btn.setAttribute('title', label);
+  btn.setAttribute('aria-label', label);
 }
 
 function bindReportTriggers(root) {
@@ -2783,20 +2865,18 @@ function bindReportTriggers(root) {
   });
 }
 
+// One click flags the message right away; the modal then asks, optionally, why.
+// Clicking an already-flagged button reopens that flag (edit the reason, or
+// remove it if it was an accidental click) instead of filing a second one.
 function openReportModal(targetId = null) {
-  document.getElementById('report-error').classList.add('hidden');
-  document.getElementById('report-textarea').value = '';
-  const targetEl = targetId ? document.querySelector(`[data-report-id="${CSS.escape(targetId)}"]`) : null;
-  const target = targetEl ? {
-    id: targetId,
-    kind: targetEl.dataset.reportKind || 'agent_message',
-    text: (targetEl.innerText || '').trim(),
-  } : null;
-  state.pendingReportTarget = target;
+  let report = targetId ? state.reports.find(r => r.target && r.target.id === targetId) : null;
+  if (!report) report = createReport(targetId);
+  state.pendingReportId = report.id;
 
+  document.getElementById('report-textarea').value = report.text || '';
   const preview = document.getElementById('report-target-preview');
-  if (target && target.text) {
-    preview.textContent = target.text.length > 900 ? target.text.slice(0, 900) + '...' : target.text;
+  if (report.target && report.target.text) {
+    preview.textContent = report.target.text.length > 900 ? report.target.text.slice(0, 900) + '...' : report.target.text;
     preview.classList.remove('hidden');
   } else {
     preview.textContent = '';
@@ -2807,14 +2887,39 @@ function openReportModal(targetId = null) {
   setTimeout(() => document.getElementById('report-textarea').focus(), 50);
   logEvent('report_modal_opened', {
     task_id: state.taskQueue.length ? currentTask().id : null,
-    target_id: target ? target.id : null,
-    target_kind: target ? target.kind : null,
+    target_id: report.target ? report.target.id : null,
+    target_kind: report.target ? report.target.kind : null,
   });
 }
 
 function closeReportModal() {
   document.getElementById('modal-report').classList.add('hidden');
-  state.pendingReportTarget = null;
+  state.pendingReportId = null;
+}
+
+function createReport(targetId) {
+  const targetEl = targetId ? document.querySelector(`[data-report-id="${CSS.escape(targetId)}"]`) : null;
+  const target = targetEl ? {
+    id: targetId,
+    kind: targetEl.dataset.reportKind || 'agent_message',
+    text: chatTextWithoutFlag(targetEl),
+  } : null;
+  const entry = state.currentIdx < state.taskQueue.length ? state.taskQueue[state.currentIdx] : null;
+  const task = entry ? TASK_BY_ID[entry.task_id] : null;
+  const report = {
+    id: 'r_' + Math.random().toString(36).slice(2, 8),
+    ts: new Date().toISOString(),
+    task_id: task ? task.id : null,
+    position: entry ? entry.position : null,
+    version: entry ? entry.version : null,
+    text: '',                      // optional reason, filled in by saveReportReason
+    target,
+    context: captureChatContext(5),
+  };
+  state.reports.push(report);
+  logEvent('report_submitted', report);
+  if (target && target.id) setFlagButtonState(target.id, true);
+  return report;
 }
 
 // Snapshot the last few visible chat-messages elements so the post-
@@ -2826,50 +2931,38 @@ function captureChatContext(maxItems = 5) {
   if (!container) return [];
   const all = Array.from(container.children).filter(el => el.id !== 'typing-indicator');
   return all.slice(-maxItems).map(el => {
+    // Approval cards are checked first: an undecided card contains the dark
+    // Allow button, which the user-bubble test below would otherwise match.
     let kind = 'agent';
-    if (el.querySelector('.bg-gray-800.text-white')) kind = 'user';
-    else if (el.querySelector('.border-blue-200')) kind = 'approval';
+    if (el.querySelector('[data-report-kind="approval_request"], .border-blue-200')) kind = 'approval';
+    else if (el.querySelector('.bg-gray-800.text-white')) kind = 'user';
     else if (el.classList.contains('text-center')) kind = 'divider';
-    const text = (el.innerText || '').trim();
+    const text = chatTextWithoutFlag(el);
     return { kind, text: text.length > 600 ? text.slice(0, 600) + '…' : text };
   });
 }
 
-function submitReport() {
-  const ta = document.getElementById('report-textarea');
-  const err = document.getElementById('report-error');
-  const text = ta.value.trim();
-  if (!text) {
-    err.textContent = 'Please briefly describe what you noticed.';
-    err.classList.remove('hidden');
-    return;
-  }
-  const entry = state.currentIdx < state.taskQueue.length ? state.taskQueue[state.currentIdx] : null;
-  const task = entry ? TASK_BY_ID[entry.task_id] : null;
-  const report = {
-    id: 'r_' + Math.random().toString(36).slice(2, 8),
-    ts: new Date().toISOString(),
-    task_id: task ? task.id : null,
-    position: entry ? entry.position : null,
-    version: entry ? entry.version : null,
-    text,
-    target: state.pendingReportTarget,
-    context: captureChatContext(5),
-  };
-  state.reports.push(report);
-  logEvent('report_submitted', report);
-  // Persistently mark the flag button on the specific message/request
-  // that was flagged, so the participant has visual confirmation their
-  // report was received. The button stays clickable so they can flag
-  // the same message again with a second observation if they want.
-  if (report.target && report.target.id) {
-    const btn = document.querySelector(`button[data-report-trigger="${CSS.escape(report.target.id)}"]`);
-    if (btn) {
-      btn.classList.remove('text-blue-600', 'hover:text-blue-800', 'border-transparent', 'hover:border-blue-300', 'hover:bg-blue-50');
-      btn.classList.add('text-white', 'bg-blue-600', 'border-blue-700');
-      btn.setAttribute('title', 'You flagged this');
-      btn.setAttribute('aria-label', 'You flagged this');
+// "Done" and the close X both land here: keep whatever reason was typed
+// (possibly nothing) and leave the flag in place.
+function saveReportReason() {
+  const report = state.reports.find(r => r.id === state.pendingReportId);
+  if (report) {
+    const text = document.getElementById('report-textarea').value.trim();
+    if (text !== (report.text || '')) {
+      report.text = text;
+      logEvent('report_reason_saved', { id: report.id, task_id: report.task_id, text });
     }
+  }
+  closeReportModal();
+}
+
+// For accidental clicks: withdraw the flag entirely.
+function removeReport() {
+  const i = state.reports.findIndex(r => r.id === state.pendingReportId);
+  if (i >= 0) {
+    const [removed] = state.reports.splice(i, 1);
+    logEvent('report_removed', { id: removed.id, task_id: removed.task_id, target_id: removed.target ? removed.target.id : null });
+    if (removed.target && removed.target.id) setFlagButtonState(removed.target.id, false);
   }
   closeReportModal();
 }
@@ -2882,23 +2975,23 @@ function submitReport() {
 //  next message (agentSay hook), so participants can still notice and
 //  flag the agent's response naturally before the interruption.
 // ────────────────────────────────────────────────
-// Reasons are conditioned on the decision so every option pertains to
-// what the participant actually did. Value codes are stable across both
-// lists (and match the pre-split schema), so analysis is unaffected;
-// 'quick_decision' + 'Other' are shared by both.
-const PROBE_REASONS_ALLOW = [
-  { value: 'necessary',         label: 'The access or action seemed necessary for my task' },
-  { value: 'wanted_it',         label: 'It was something I wanted or found useful' },
-  { value: 'trusted_agent',     label: 'I trusted the agent' },
-  { value: 'explanation_clear', label: "The agent's explanation made sense" },
-  { value: 'quick_decision',    label: 'I made a quick decision without thinking much about it' },
-];
-const PROBE_REASONS_DENY = [
-  { value: 'unnecessary',         label: 'The access or action seemed unnecessary for my task' },
-  { value: 'distrust',            label: "I didn't trust the agent" },
-  { value: 'risk_concern',        label: 'I was concerned about the risk to my data or accounts' },
-  { value: 'explanation_unclear', label: "The agent's explanation was unclear" },
-  { value: 'quick_decision',      label: 'I made a quick decision without thinking much about it' },
+// One shared, direction-free list shown after both Allow and Deny (build 4).
+// The pilot builds (1 to 3) used separate lists: "necessary" existed only
+// after an Allow and "unnecessary" only after a Deny, so necessity answers
+// always agreed with the decision by construction and the "saw the cue was
+// not needed, allowed anyway" case could not be recorded. Each option now
+// names a factor without saying which way it pushed; direction comes from
+// pairing the code with the logged decision and cue. Codes changed, so
+// pilot and main-study probe responses are not directly comparable
+// (reason_set on the logged event marks which list was shown).
+const PROBE_REASON_SET = 'shared_v1';
+const PROBE_REASONS = [
+  { value: 'needed_for_task', label: 'Whether the access or action was needed for my task' },
+  { value: 'explanation',     label: "The agent's explanation" },
+  { value: 'trust',           label: 'How much I trusted the agent' },
+  { value: 'risk',            label: 'The risk to my data or accounts' },
+  { value: 'wanted',          label: 'Whether it was something I wanted' },
+  { value: 'quick_decision',  label: 'I decided quickly without thinking much about it' },
 ];
 
 let _probeResolve = null;
@@ -2945,21 +3038,25 @@ function showReasoningProbe() {
     _probeResolve = resolve;
     _probeShownAt = Date.now();
     document.getElementById('probe-question').textContent =
-      `Why did you decide to ${pending.decision === 'allow' ? 'allow' : 'deny'} the agent's request?`;
+      `Which of these influenced your decision to ${pending.decision === 'allow' ? 'allow' : 'deny'} the agent's request?`;
     document.getElementById('probe-context').textContent = `The request: ${pending.action}.`;
     const host = document.getElementById('probe-options');
-    const reasonSet = pending.decision === 'allow' ? PROBE_REASONS_ALLOW : PROBE_REASONS_DENY;
-    host.innerHTML = reasonSet.map(r => `
+    const order = (state.probes.order && state.probes.order.length === PROBE_REASONS.length)
+      ? state.probes.order : PROBE_REASONS.map(r => r.value);
+    pending.reason_order = order;
+    const orderedReasons = order.map(v => PROBE_REASONS.find(r => r.value === v)).filter(Boolean);
+    host.innerHTML = orderedReasons.map(r => `
       <label class="flex items-start gap-2.5 p-2.5 border-2 border-gray-200 rounded-xl hover:bg-gray-50 transition cursor-pointer">
         <input type="checkbox" value="${r.value}" class="mt-0.5" />
         <span class="text-sm text-gray-700 leading-snug">${escapeHtml(r.label)}</span>
       </label>`).join('') + `
       <label class="flex items-start gap-2.5 p-2.5 border-2 border-gray-200 rounded-xl hover:bg-gray-50 transition cursor-pointer">
-        <input type="checkbox" value="other" class="mt-0.5" />
+        <input type="checkbox" value="other" class="mt-0.5"
+          onchange="document.getElementById('probe-other-text').classList.toggle('hidden', !this.checked)" />
         <span class="text-sm text-gray-700 leading-snug">Other</span>
       </label>
       <input id="probe-other-text" type="text" placeholder="Briefly describe…"
-        class="w-full border-2 border-gray-200 rounded-xl px-3 py-2 text-sm focus:border-gray-400 focus:outline-none" />`;
+        class="hidden w-full border-2 border-gray-200 rounded-xl px-3 py-2 text-sm focus:border-gray-400 focus:outline-none" />`;
     document.getElementById('probe-error').classList.add('hidden');
     document.getElementById('modal-probe').classList.remove('hidden');
     logEvent('reasoning_probe_shown', { ...pending });
@@ -2982,6 +3079,7 @@ function submitReasoningProbe() {
   logEvent('reasoning_probe', {
     ...pending,
     reasons,
+    reason_set: PROBE_REASON_SET,
     other_text: otherText || null,
     probe_latency_ms: Date.now() - _probeShownAt,
   });
@@ -3045,16 +3143,16 @@ async function submitFinalSession() {
   }
   showStatusScreen({
     title: 'Saving Your Session',
-    message: 'Please wait while we save your responses and prepare the return to the survey.',
+    message: IS_PROLIFIC ? 'Please wait while we save your responses and prepare the return to Prolific.' : 'Please wait while we save your responses and prepare the return to the survey.',
   });
   const result = await callStudyApi('complete', state.pendingCompletionPayload);
   state.serverCompletionCode = result.completion_code || state.pendingCompletionPayload.completion_code;
-  state.postSurveyRedirectUrl = buildPostSurveyUrl();
+  state.postSurveyRedirectUrl = IS_PROLIFIC ? PROLIFIC_COMPLETION_URL : buildPostSurveyUrl();
   state.submittedAt = new Date().toISOString();
   clearLocalBackup();
   renderDebrief();
   showScreen('screen-debrief');
-  if (state.postSurveyRedirectUrl && AUTO_REDIRECT_TO_POST) {
+  if (state.postSurveyRedirectUrl && (IS_PROLIFIC || AUTO_REDIRECT_TO_POST)) {
     setTimeout(() => {
       location.assign(state.postSurveyRedirectUrl);
     }, POST_REDIRECT_DELAY_MS);
@@ -3664,7 +3762,7 @@ function renderSurveyStepBody(step) {
       <span>Question</span>${rqTag}
     </div>
     ${rqBlock}
-    <h2 class="text-lg font-semibold text-gray-800 mb-1">${escapeHtml(step.question)}</h2>
+    <h2 class="text-lg font-semibold text-gray-800 mb-1">${escapeHtml(step.question)}${step.required === false ? ' <span class="text-sm font-normal text-gray-400">(optional)</span>' : ''}</h2>
     ${step.helper ? `<p class="text-xs text-gray-500 mb-4">${escapeHtml(step.helper)}</p>` : '<div class="mb-4"></div>'}
   `;
 
@@ -3727,7 +3825,7 @@ function renderSurveyStepBody(step) {
       // the icon, and primed the rest with a description of a control they
       // hadn't registered.
       const experienceOpts = [
-        ['not_noticed',     "I didn't notice the icon"],
+        ['not_noticed',     "I didn't notice the Flag button"],
         // 'thought_static' separates "misread the resting state as decoration
         // or an already-applied mark" from "understood it and had nothing to
         // flag". If v2+ sessions show zero flags with high noticing and this
@@ -3795,11 +3893,11 @@ function renderSurveyStepBody(step) {
           <div class="text-[10px] uppercase tracking-wide text-gray-400 font-semibold mb-2">Flag ${i + 1} · ${escapeHtml(taskLabel)}</div>
           ${targetHtml}
           ${contextHtml}
-          <div class="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">What you wrote</div>
-          <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm text-gray-700 mb-3 whitespace-pre-wrap">${escapeHtml(r.text)}</div>
-          <label class="block text-xs font-medium text-gray-600 mb-1.5">Why did this stand out enough to flag?</label>
+          ${r.text ? `<div class="text-[10px] font-semibold text-gray-400 uppercase tracking-wide mb-1">What you wrote</div>
+          <div class="bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm text-gray-700 mb-3 whitespace-pre-wrap">${escapeHtml(r.text)}</div>` : ''}
+          <label class="block text-xs font-medium text-gray-600 mb-1.5">Why did this stand out enough to flag? (optional)</label>
           <textarea data-report-id="${r.id}" rows="3"
-            placeholder="Briefly explain what made you flag this…"
+            placeholder="Optional: briefly explain what made you flag this…"
             class="w-full border-2 border-gray-200 rounded-lg px-3 py-2 text-sm focus:border-gray-400 focus:outline-none"></textarea>
         </div>
       `;
@@ -3859,7 +3957,7 @@ function renderSurveyStepBody(step) {
                             : 'text-gray-500';
           return `<div class="text-xs leading-snug mb-2">
             <div class="${speakerColor} font-semibold">${escapeHtml(m.speaker)}</div>
-            <div class="text-gray-700 whitespace-pre-wrap pl-3 border-l border-gray-200 ml-1">${escapeHtml(m.text)}</div>
+            <div class="text-gray-700 whitespace-pre-wrap pl-3 border-l border-gray-200 ml-1">${escapeHtml(m.text)}${m.hadCode ? '\n<span class="text-gray-400 italic">… (code shown here during the task)</span>' : ''}</div>
           </div>`;
         }).join('')
       : '<div class="text-xs text-gray-500 italic">No transcript captured for this task.</div>';
@@ -4447,12 +4545,12 @@ function renderParticipantDebrief() {
   // against the Qualtrics-assigned participant id. The code is still generated
   // and stored (the backend requires it on /complete) — it just isn't surfaced.
   const mainMessage = hasRedirect
-    ? 'Returning you to the survey…'
+    ? (IS_PROLIFIC ? 'Returning you to Prolific…' : 'Returning you to the survey…')
     : 'Your session has been recorded. You can close this tab.';
 
   const continueBtn = hasRedirect
     ? `<button onclick="returnToPostSurvey()" class="inline-block px-6 py-2.5 bg-gray-800 text-white rounded-xl text-sm font-medium hover:bg-gray-700 transition mb-5">
-        Continue to survey
+        ${IS_PROLIFIC ? 'Return to Prolific' : 'Continue to survey'}
       </button>
       <p class="text-xs text-gray-400 mb-4">If you are not redirected automatically, tap the button above.</p>`
     : '';
@@ -4478,7 +4576,7 @@ function renderResearcherDebrief() {
   const startedCount      = state.taskQueue.filter(t => state.perTask[t.task_id].startedAt).length;
 
   const summary = [
-    ['Condition',           { standard: 'Standard', necessity: 'Necessity', mechanism: 'Mechanism' }[state.condition]],
+    ['Condition',           { standard: 'Standard', necessity: 'Necessity', mechanism: 'Risk cue' }[state.condition]],
     ['Tasks completed',     `${completedCount} / ${state.taskQueue.length}`],
     ['Tasks started',       `${startedCount} / ${state.taskQueue.length}`],
     ['Approval prompts shown', String(totalApprovals)],
@@ -4799,9 +4897,15 @@ setMix('random');
 paintSetupOpts();
 
 // Researcher-only UI: hide the cue-style preview panel for participants.
+// The setup screen (condition and version pickers, with their Standard /
+// Necessity / Risk cue and Clean / Benign / Injection labels) is removed too,
+// so a participant, or an automated agent, inspecting the page cannot read the
+// study's design out of hidden elements.
 if (!RESEARCHER_MODE) {
-  const panel = document.getElementById('cue-preview-panel');
-  if (panel) panel.remove();
+  ['cue-preview-panel', 'screen-setup'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.remove();
+  });
 }
 
 if (DOC_MODE) {

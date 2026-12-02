@@ -12,5 +12,10 @@ window.__STUDY_CONFIG__ = {
 
   // Participant flow returns to the post-survey automatically after a save.
   autoRedirectToPostSurvey: false,
-  postSurveyDelayMs: 1200,
+  postSurveyDelayMs: 3000,
+
+  // Prolific completion URL, e.g. "https://app.prolific.com/submissions/complete?cc=XXXXXXX".
+  // Used only when the app link carries src=prolific (added by Qualtrics for
+  // Prolific participants). Paste Prolific's URL exactly; the app never edits it.
+  prolificCompletionUrl: "https://app.prolific.com/submissions/complete?cc=CF06837D",
 };
