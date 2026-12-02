@@ -1700,8 +1700,10 @@ const SURVEY_FLOW = [
     options: [
       { value: 'primary', label: 'Yes, it is a primary concern' },
       { value: 'not_main',label: 'Yes, but it is not my main concern' },
-      { value: 'rarely',  label: 'Rarely' },
-      { value: 'never',   label: 'Never' },
+      // Labels reworded Dec 2026 to answer the yes/no stem; the saved codes
+      // ('rarely', 'never') are unchanged so the data columns stay the same.
+      { value: 'rarely',  label: 'Not really' },
+      { value: 'never',   label: 'No, I never think about it' },
       { value: 'na',      label: "N/A (I don't build user-facing AI applications)" },
     ],
   },
