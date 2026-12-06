@@ -3737,7 +3737,10 @@ function renderSurveyStep() {
   const inClassificationTasks = step.type === 'injection_classification'
     && state.survey.classificationIdx >= 0
     && state.survey.classificationIdx < (state.survey.classificationTasks || []).length;
-  backBtn.classList.toggle('hidden', isFirstVisible);
+  // Also hidden on the first debrief page, so nobody can return to the
+  // questions answered before the reveal (see prevSurveyStep).
+  const isDebriefStart = step.id === DEBRIEF_START_ID;
+  backBtn.classList.toggle('hidden', isFirstVisible || isDebriefStart);
 
   const nextBtn = document.getElementById('survey-next-btn');
   nextBtn.textContent = step.nextLabel || 'Next';
@@ -4509,8 +4512,20 @@ function nextSurveyStep() {
   renderSurveyStep();
 }
 
+// The debrief reveals that the study is about prompt injection, so answers
+// given before it (the cue question, the Flag question, "anything unusual")
+// must stay as they were. Back works within the debrief and the task review
+// but never crosses back over this boundary. Added after the Dec 2026
+// full-flow test found the earlier questions were still editable.
+const DEBRIEF_START_ID = 'debrief_intro';
+
 function prevSurveyStep() {
   const cur = SURVEY_FLOW[state.survey.step];
+  const debriefStartIdx = SURVEY_FLOW.findIndex(s => s.id === DEBRIEF_START_ID);
+  if (debriefStartIdx >= 0 && state.survey.step === debriefStartIdx) {
+    logHiddenPress('survey_back_past_debrief');
+    return;
+  }
 
   // Sub-navigation within the sequential classification: Back steps to
   // the previous task in the sequence (answers stay editable), and from
