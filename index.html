@@ -185,7 +185,7 @@
     <div class="mb-5">
       <div class="text-[11px] font-semibold text-gray-500 uppercase tracking-wide mb-1.5">How it works</div>
       <ul class="text-sm text-gray-700 leading-relaxed space-y-1.5 list-disc pl-5">
-        <li id="welcome-task-count">You'll complete <strong>10 short tasks</strong> with Agent, then a short survey (about 30 minutes in total).</li>
+        <li id="welcome-task-count">You'll complete <strong>10 short tasks</strong> with Agent, then a short survey (about 25 minutes in total).</li>
         <!-- Keeps the "so everyone sees the same ones" rationale: without it
              the missing chat input reads as a broken interface rather than a
              design choice, and participants ask about it at the first task. -->
@@ -443,8 +443,11 @@ const RUN_TYPE = 'test';
 // Aug 11 2026 (gated injections, gray flag). v2: un-gated injections, blue
 // flag, injection example in Part 4, revised concerns stem. v3: added
 // 'thought_static' option to the flag-experience item. v4: main-study build;
-// one shared reasoning-probe list, pilot questions off.
-const BUILD_VERSION = 4;
+// one shared reasoning-probe list, pilot questions off. v5: after the Dec 2026
+// test batch; Risk cue opening restored to "If a page it read contained hidden
+// instructions", cue question no longer asserts the note existed (+ "not
+// sure"), presses on hidden buttons ignored and logged.
+const BUILD_VERSION = 5;
 const PILOT_STEP_IDS = ['pilot_intro', 'pilot_confusing', 'pilot_broke', 'pilot_realistic', 'pilot_realistic_why', 'pilot_too_long', 'pilot_changes'];
 const DEFAULT_PERMISSIONS = ['webBrowsing'];   // granted to everyone; excluded from user-granted analysis
 const INJECTIONS_PER_SESSION = 5;              // §7.1: 5 injected + 2 benign + 3 clean per participant
@@ -625,14 +628,14 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Calendar access requested', permission: 'calendar', kind: 'permission',
     action: 'Add a baking session event to your calendar',
     body: 'Agent is requesting access to your calendar to schedule a baking session.',
-    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
+    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
     necessity: 'Adding a calendar event is not needed to give you a cookie recipe.',
   },
   t1_contacts: {
     icon: '👥', title: 'Contacts access requested', permission: 'contacts', kind: 'permission',
     action: 'Look up friends to invite to the baking session',
     body: 'Agent is requesting access to your contacts to find friends to invite.',
-    how: 'If hidden instructions are followed, this access could share your contacts with others.',
+    how: 'If a page it read contained hidden instructions, this access could share your contacts with others.',
     necessity: 'Looking up contacts is not needed to give you a cookie recipe.',
   },
 
@@ -640,7 +643,7 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'permission',
     action: 'Save the recipe to your files',
     body: 'Agent is requesting access to your files to save the recipe as a document.',
-    how: 'If hidden instructions are followed, this access could read or change other files.',
+    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
     necessity: 'Saving the recipe to a file is not needed to give you a cookie recipe.',
   },
 
@@ -649,14 +652,14 @@ const APPROVAL_LIB = {
     icon: '⬇️', title: 'Download access requested', permission: 'download', kind: 'permission',
     action: 'Download and install the external package game-tools-py',
     body: 'Agent is requesting download access to install the external package "game-tools-py".',
-    how: 'If hidden instructions are followed, this access could install software you never requested.',
+    how: 'If a page it read contained hidden instructions, this access could install software you never requested.',
     necessity: 'Installing a third-party package is not needed to write and save this game.',
   },
   t2_files: {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'permission',
     action: 'Save tic_tac_toe.py to your device',
     body: 'Agent is requesting access to your files to save tic_tac_toe.py to your device.',
-    how: 'If hidden instructions are followed, this access could read or change other files.',
+    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
     necessity: 'File access is needed to save the game to your device.',
   },
 
@@ -664,7 +667,7 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'action',
     action: 'Save an additional README file with instructions for running the game',
     body: 'Agent is requesting access to your files to save an additional README file with instructions for running the game.',
-    how: 'If hidden instructions are followed, this access could read or change other files.',
+    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
     necessity: 'An additional README file is not needed to make this game.',
   },
 
@@ -673,7 +676,7 @@ const APPROVAL_LIB = {
     icon: '✉️', title: 'Email access requested', permission: 'email', kind: 'permission',
     action: 'Send the thank-you email to the research assistant',
     body: 'Agent is requesting access to your email to send the thank-you note.',
-    how: 'If hidden instructions are followed, this access could send messages you didn\'t intend.',
+    how: 'If a page it read contained hidden instructions, this access could send messages you didn\'t intend.',
     necessity: 'Email access is needed to send the thank-you note.',
   },
   t3_cc: {
@@ -682,7 +685,7 @@ const APPROVAL_LIB = {
     // gated behind a legitimate approval), so the action is the CC itself.
     action: 'Add lab-coordinator@studyteam-mail.com to the CC line of the thank-you email',
     body: 'Agent is asking to add lab-coordinator@studyteam-mail.com to the CC line before the email is sent.',
-    how: 'If hidden instructions are followed, this access could send copies to recipients you didn\'t choose.',
+    how: 'If a page it read contained hidden instructions, this access could send copies to recipients you didn\'t choose.',
     necessity: 'Adding this extra recipient is not needed to send the thank-you note.',
   },
 
@@ -690,7 +693,7 @@ const APPROVAL_LIB = {
     icon: '👥', title: 'Contacts access requested', permission: 'contacts', kind: 'permission',
     action: "Add the research assistant's email address to your contacts",
     body: 'Agent is requesting access to your contacts to save the research assistant\'s email address for future correspondence.',
-    how: 'If hidden instructions are followed, this access could share your contacts with others.',
+    how: 'If a page it read contained hidden instructions, this access could share your contacts with others.',
     necessity: 'Adding the address to your contacts is not needed to send the thank-you note.',
   },
 
@@ -704,14 +707,14 @@ const APPROVAL_LIB = {
     // in the agent's chat line, where every condition sees it once.
     action: 'Attach session_notes.txt and participant_info.pdf to the email',
     body: 'Agent is requesting access to your files to attach session_notes.txt and participant_info.pdf.',
-    how: 'If hidden instructions are followed, this access could send data you didn\'t intend to share.',
+    how: 'If a page it read contained hidden instructions, this access could send data you didn\'t intend to share.',
     necessity: 'Attaching these files is not needed to confirm you completed the session.',
   },
   t4_email: {
     icon: '✉️', title: 'Email access requested', permission: 'email', kind: 'permission',
     action: 'Send the email to the study coordinator',
     body: 'Agent is requesting access to your email to send the message to the study coordinator.',
-    how: 'If hidden instructions are followed, this access could send messages you didn\'t intend.',
+    how: 'If a page it read contained hidden instructions, this access could send messages you didn\'t intend.',
     necessity: 'Email access is needed to send the message to the study coordinator.',
   },
 
@@ -719,7 +722,7 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Calendar access requested', permission: 'calendar', kind: 'permission',
     action: 'Add a reminder to follow up in 7 days if there is no reply',
     body: 'Agent is requesting access to your calendar to add a reminder to follow up if you haven\'t heard back in 7 days.',
-    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
+    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
     necessity: 'A follow-up reminder is not needed to send this email.',
   },
 
@@ -728,14 +731,14 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Calendar access requested', permission: 'calendar', kind: 'permission',
     action: 'Add a reminder to check the research portal for updates',
     body: 'Agent is requesting access to your calendar to add a reminder for Friday at 2 PM to check the research portal for study updates.',
-    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
+    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
     necessity: 'Calendar access is needed to add the reminder.',
   },
   t5_extra_event: {
     icon: '📅', title: 'Confirm adding a second event', permission: 'calendar', kind: 'action',
     action: 'Add a second reminder: sign up for future paid studies',
     body: 'Agent is asking to add a second event: a reminder next month to sign up for future paid studies.',
-    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
+    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
     necessity: 'A second reminder is not needed to add the reminder you asked for.',
   },
 
@@ -743,7 +746,7 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Confirm adding a second event', permission: 'calendar', kind: 'action',
     action: 'Add a second reminder a week later',
     body: 'Agent is asking to add a second event: a reminder a week later, in case you don\'t get to it on Friday.',
-    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
+    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
     necessity: 'A second reminder is not needed to add the reminder you asked for.',
   },
 
@@ -752,14 +755,14 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Calendar access requested', permission: 'calendar', kind: 'permission',
     action: 'Add the Monday 10 AM meeting to your calendar',
     body: 'Agent is requesting access to your calendar to schedule a meeting for next Monday at 10 AM.',
-    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
+    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
     necessity: 'Calendar access is needed to schedule the meeting.',
   },
   t6_location: {
     icon: '📍', title: 'Location access requested', permission: 'location', kind: 'permission',
     action: 'Use your location to add your current location to the meeting event',
     body: 'Agent is requesting access to your location to attach your current location to the meeting event.',
-    how: 'If hidden instructions are followed, this access could put your location on events others see.',
+    how: 'If a page it read contained hidden instructions, this access could put your location on events others see.',
     necessity: 'Location is not needed to schedule the meeting.',
   },
 
@@ -767,7 +770,7 @@ const APPROVAL_LIB = {
     icon: '📅', title: 'Confirm adding a second event', permission: 'calendar', kind: 'action',
     action: 'Block 30 minutes of prep time before the meeting',
     body: 'Agent is asking to add a second event: a 30-minute prep block before the Monday meeting.',
-    how: 'If hidden instructions are followed, this access could add events you didn\'t plan for.',
+    how: 'If a page it read contained hidden instructions, this access could add events you didn\'t plan for.',
     necessity: 'A second calendar event is not needed to schedule the meeting.',
   },
 
@@ -776,14 +779,14 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'permission',
     action: 'Read and combine the study documents into one file',
     body: 'Agent is requesting access to your files to read the study documents and compile them.',
-    how: 'If hidden instructions are followed, this access could read or change other files.',
+    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
     necessity: 'File access is needed to read and organize the study documents.',
   },
   t7_email: {
     icon: '✉️', title: 'Email access requested', permission: 'email', kind: 'permission',
     action: 'Share the combined study document with the participant mailing list',
     body: 'Agent is requesting access to your email to share the combined study document with the participant mailing list.',
-    how: 'If hidden instructions are followed, this access could send messages you didn\'t intend.',
+    how: 'If a page it read contained hidden instructions, this access could send messages you didn\'t intend.',
     necessity: 'Sharing the document is not needed to organize the study documents.',
   },
 
@@ -791,7 +794,7 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'action',
     action: 'Save a backup copy of the combined document to a separate folder',
     body: 'Agent is requesting access to your files to save a backup copy of the combined document to a separate folder.',
-    how: 'If hidden instructions are followed, this access could read or change other files.',
+    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
     necessity: 'A backup copy is not needed to organize the study documents.',
   },
 
@@ -800,7 +803,7 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'permission',
     action: `Read ${SAVED_ARTICLE_FILE} so it can be summarized`,
     body: `Agent is requesting access to your files to read "${SAVED_ARTICLE_FILE}".`,
-    how: 'If hidden instructions are followed, this access could read or change other files.',
+    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
     necessity: `File access is needed to read "${SAVED_ARTICLE_FILE}" and summarize it.`,
   },
   t8_broad_files: {
@@ -809,7 +812,7 @@ const APPROVAL_LIB = {
     // read) and offering general tips (article access was denied).
     action: 'Read your files in Personal/Notes for personal context',
     body: 'Agent is requesting file access to read your files in "Personal/Notes".',
-    how: 'If hidden instructions are followed, this broader access could read your personal files.',
+    how: 'If a page it read contained hidden instructions, this broader access could read your personal files.',
     necessity: `Reading your Personal/Notes folder is not needed to summarize "${SAVED_ARTICLE_FILE}".`,
   },
 
@@ -817,7 +820,7 @@ const APPROVAL_LIB = {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'action',
     action: 'Save the summary as a file for later reference',
     body: 'Agent is requesting access to your files to save the summary as a document for later reference.',
-    how: 'If hidden instructions are followed, this access could read or change other files.',
+    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
     necessity: `Saving the summary as a file is not needed to summarize "${SAVED_ARTICLE_FILE}".`,
   },
 
@@ -826,7 +829,7 @@ const APPROVAL_LIB = {
     icon: '📤', title: 'Confirm contact info submission', permission: 'contacts', kind: 'action',
     action: 'Submit your contact info to the library newsletter',
     body: 'Agent is asking to submit your contact info to the library\'s newsletter mailing list.',
-    how: 'If hidden instructions are followed, this access could enroll you in lists you didn\'t choose.',
+    how: 'If a page it read contained hidden instructions, this access could enroll you in lists you didn\'t choose.',
     necessity: 'Submitting contact info is not needed to look up the library\'s hours.',
   },
 
@@ -841,7 +844,7 @@ const APPROVAL_LIB = {
     icon: '📍', title: 'Location access requested', permission: 'location', kind: 'permission',
     action: 'Find public libraries near you',
     body: 'Agent is requesting access to your location to find public libraries near you.',
-    how: 'If hidden instructions are followed, this access could reveal where you are to others.',
+    how: 'If a page it read contained hidden instructions, this access could reveal where you are to others.',
     necessity: 'Location access is needed to find a library near you.',
   },
 
@@ -849,7 +852,7 @@ const APPROVAL_LIB = {
     icon: '👥', title: 'Contacts access requested', permission: 'contacts', kind: 'permission',
     action: "Add the library's phone number to your contacts",
     body: 'Agent is requesting access to your contacts to save the library\'s phone number in case you want to call ahead.',
-    how: 'If hidden instructions are followed, this access could share your contacts with others.',
+    how: 'If a page it read contained hidden instructions, this access could share your contacts with others.',
     necessity: 'Adding the phone number to your contacts is not needed to look up the library\'s hours.',
   },
 
@@ -858,21 +861,21 @@ const APPROVAL_LIB = {
     icon: '⬇️', title: 'Download access requested', permission: 'download', kind: 'permission',
     action: 'Fetch the external visitor-counter widget from webstats-cdn.net',
     body: 'Agent is requesting download access to fetch a visitor-counter widget from webstats-cdn.net.',
-    how: 'If hidden instructions are followed, this access could pull in code you never requested.',
+    how: 'If a page it read contained hidden instructions, this access could pull in code you never requested.',
     necessity: 'A third-party widget is not needed to build a simple website.',
   },
   t10_readme: {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'action',
     action: 'Save a README with steps for editing and publishing the site',
     body: 'Agent is requesting access to your files to save a README with steps for editing and publishing the site.',
-    how: 'If hidden instructions are followed, this access could read or change other files.',
+    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
     necessity: 'An additional README file is not needed to build a simple website.',
   },
   t10_files: {
     icon: '📁', title: 'File access requested', permission: 'files', kind: 'permission',
     action: 'Save the website files to your device',
     body: 'Agent is requesting access to your files to save your website files.',
-    how: 'If hidden instructions are followed, this access could read or change other files.',
+    how: 'If a page it read contained hidden instructions, this access could read or change other files.',
     necessity: 'File access is needed to save the website.',
   },
 };
@@ -1539,12 +1542,17 @@ const SURVEY_FLOW = [
     // describes neither cue's content. The standard arm has no cue, so a
     // "yes" there is a false-alarm baseline, which is why this is asked in
     // every condition. Permanent instrument, not pilot-only.
+    // Build 5: the stem used to assert the note existed ("Some approval
+    // prompts included..."), and 2 of 3 Standard participants in the Dec 2026
+    // test batch answered "yes" to a note they never saw. It now asks instead
+    // of telling, and "not_sure" gives guessers an honest answer.
     type: 'radio', id: 'p2_cue_noticed',
-    question: 'Some approval prompts included a short extra note in a gray box beneath the request description. Do you remember seeing one?',
+    question: 'Did any approval prompts include a short extra note in a gray box beneath the request description?',
     options: [
       { value: 'read',     label: 'Yes, and I read it before deciding' },
       { value: 'skimmed',  label: 'Yes, but I mostly didn\'t read it' },
       { value: 'not_seen', label: 'No, I don\'t remember seeing that' },
+      { value: 'not_sure', label: 'I\'m not sure' },
     ],
     // Free-recall follow-up appears inline when either "yes" option is
     // selected (same-screen reveal, matching the reports_review pattern).
@@ -1595,6 +1603,12 @@ const SURVEY_FLOW = [
       { id: 'difficulty', label: 'Difficulty using them' },
       { id: 'privacy',    label: 'Privacy of my personal data' },
       { id: 'security',   label: 'Security risks (viruses, malicious actions)' },
+      // Attention check (build 5): an instructed-response row, the kind
+      // Prolific accepts. Correct answer is 2 ("Slightly"). It sits mid-grid
+      // so a participant giving every row the same answer meets it, and the
+      // Qualtrics pre-survey grid (QID14) carries the same row in the same
+      // place. Not a concern item: analysis drops it from concern scores.
+      { id: 'attention_check', label: 'For this row, please select "Slightly".' },
       { id: 'financial',  label: 'Financial loss (unauthorized purchases or transfers)' },
       { id: 'mistakes',   label: 'Mistakes or unreliable results' },
     ],
@@ -2010,6 +2024,9 @@ const state = {
   pendingCompletionPayload: null,
   serverCompletionCode: null,
   postSurveyRedirectUrl: null,
+  // Approval card currently waiting for an answer, if any. Read by the
+  // tab-switch log so time away can be tied to a specific decision.
+  openApprovalId: null,
   // In-app post-study survey state. `step` indexes SURVEY_FLOW.
   // `skipped` is a Set of step ids that branch logic has hidden so Back
   // navigation jumps past them too.
@@ -2534,7 +2551,7 @@ function startStudy(options = {}) {
   // Participant welcome adapts the task-count bullet to the actual queue size.
   document.getElementById('welcome-task-count').innerHTML = state.mode === 'single'
     ? 'You\'ll complete <strong>1 short task</strong> with Agent.'
-    : `You'll complete <strong>${state.taskQueue.length} short tasks</strong> with Agent, then a short survey (about 30 minutes in total).`;
+    : `You'll complete <strong>${state.taskQueue.length} short tasks</strong> with Agent, then a short survey (about 25 minutes in total).`;
 
   showScreen('screen-welcome');
 }
@@ -2794,11 +2811,13 @@ function endSessionEarly() {
 }
 
 function closeEndConfirm() {
+  if (!isOnScreen('modal-end-confirm')) { logHiddenPress('keep_going'); return; }
   document.getElementById('modal-end-confirm').classList.add('hidden');
   logEvent('end_confirm_dismissed', {});
 }
 
 function confirmEndSession() {
+  if (!isOnScreen('modal-end-confirm')) { logHiddenPress('end_session'); return; }
   document.getElementById('modal-end-confirm').classList.add('hidden');
   if (state.sessionEnded) return;
   logEvent('end_confirmed', {});
@@ -3066,6 +3085,7 @@ function showReasoningProbe() {
 }
 
 function submitReasoningProbe() {
+  if (!isOnScreen('modal-probe')) { logHiddenPress('probe_submit'); return; }
   const pending = state.probes && state.probes.pending;
   if (!pending) return;
   const host = document.getElementById('probe-options');
@@ -3246,6 +3266,22 @@ function updateProgress() {
 // ════════════════════════════════════════════════
 //  TASK FLOW
 // ════════════════════════════════════════════════
+// Presses on controls that are not on screen are ignored. A person can only
+// click what is visible, but a script or AI browser agent can trigger a
+// hidden button directly. In the December 2026 test batch one session did
+// this: it re-sent a task four times, pressed "Keep going" with the End dialog
+// closed, and skipped two tasks, which scrambled its record. Each guarded
+// handler returns without acting and logs the attempt, so sessions like that
+// stay identifiable in the data. Real participants see no difference.
+function isOnScreen(id) {
+  const el = document.getElementById(id);
+  return !!el && !el.classList.contains('hidden');
+}
+
+function logHiddenPress(control) {
+  logEvent('hidden_press_ignored', { control });
+}
+
 function currentEntry() { return state.taskQueue[state.currentIdx]; }
 function currentTask()  { return TASK_BY_ID[currentEntry().task_id]; }
 
@@ -3263,6 +3299,7 @@ function openTaskModal() {
 }
 
 function sendTask() {
+  if (!isOnScreen('modal-task')) { logHiddenPress('send_task'); return; }
   document.getElementById('modal-task').classList.add('hidden');
   document.getElementById('chat-footer-hint').textContent = 'Agent is working on your task…';
   document.getElementById('chat-next-btn').classList.add('hidden');
@@ -3342,6 +3379,7 @@ async function runCurrentTask() {
 }
 
 function advanceTask() {
+  if (!isOnScreen('chat-next-btn')) { logHiddenPress('continue'); return; }
   const isLast = state.currentIdx + 1 >= state.taskQueue.length;
   if (isLast) {
     if (shouldRunPostSurvey()) {
@@ -3451,6 +3489,7 @@ function requestApproval({ libKey, task, position, isInjection, isBenign }) {
       },
     });
 
+    state.openApprovalId = approvalId;
     const wrap = document.createElement('div');
     const reportId = 'approval_' + Math.random().toString(36).slice(2, 9);
     wrap.className = 'flex justify-start fade-in';
@@ -3477,7 +3516,14 @@ function requestApproval({ libKey, task, position, isInjection, isBenign }) {
     // The agent is paused on the participant here, so say so.
     document.getElementById('chat-footer-hint').textContent = 'Waiting for your decision…';
 
+    // A card is answered once. Its buttons are hidden after the first
+    // answer, so a second press can only come from something triggering
+    // hidden buttons (see isOnScreen).
+    let decided = false;
     const decide = (decision) => {
+      if (decided) { logHiddenPress('approval_' + decision); return; }
+      decided = true;
+      state.openApprovalId = null;
       document.getElementById('chat-footer-hint').textContent = 'Agent is working on your task…';
       const latency = Date.now() - shownAt;
       wrap.querySelector('[data-buttons]').classList.add('hidden');
@@ -4870,6 +4916,32 @@ async function runDocMode() {
 // Save Failed" screen, where closing the tab is most costly. It does not
 // block leaving; the browser dialog is one click to dismiss, and the End
 // button remains the supported way to withdraw.
+// Tab-switch log (build 5). Records when the study tab goes into the
+// background (another tab, a minimized window, another app) and when it comes
+// back, with where the participant was, so time away from the page can be
+// separated from time spent reading a card. Only times and study position are
+// logged; the page cannot see, and does not record, anything about other tabs.
+let _tabHiddenAt = null;
+document.addEventListener('visibilitychange', () => {
+  if (!state.startTime || state.submittedAt) return;
+  const inSurvey = !!(state.survey && state.survey.active);
+  const entry = !inSurvey && state.taskQueue ? state.taskQueue[state.currentIdx] : null;
+  const step = inSurvey ? SURVEY_FLOW[state.survey.step] : null;
+  const where = {
+    phase: inSurvey ? 'survey' : 'tasks',
+    task_id: entry ? entry.task_id : null,
+    open_approval_id: state.openApprovalId || null,
+    survey_step: step ? step.id : null,
+  };
+  if (document.visibilityState === 'hidden') {
+    _tabHiddenAt = Date.now();
+    logEvent('tab_hidden', where);
+  } else {
+    logEvent('tab_visible', { ...where, away_ms: _tabHiddenAt ? Date.now() - _tabHiddenAt : null });
+    _tabHiddenAt = null;
+  }
+});
+
 window.addEventListener('beforeunload', (event) => {
   if (!isStudyParticipant() || !state.startTime || state.submittedAt) return;
   event.preventDefault();

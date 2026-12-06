@@ -17,5 +17,5 @@ window.__STUDY_CONFIG__ = {
   // Prolific completion URL, e.g. "https://app.prolific.com/submissions/complete?cc=XXXXXXX".
   // Used only when the app link carries src=prolific (added by Qualtrics for
   // Prolific participants). Paste Prolific's URL exactly; the app never edits it.
-  prolificCompletionUrl: "https://app.prolific.com/submissions/complete?cc=CF06837D",
+  prolificCompletionUrl: "https://app.prolific.com/submissions/complete?cc=CDXYXPYQ",
 };
